@@ -16,6 +16,7 @@ function ListBox({
   selected,
   onToggle,
   onSelectAllVisible,
+  onActivate,
   emptyText,
   labelExtra,
 }: {
