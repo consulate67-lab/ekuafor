@@ -1,19 +1,30 @@
 /** QR ile okutulan / ziyaret edilen işletmeler (çoklu). */
 
 const SCANNED_KEY = 'saloon_scanned_company_ids_v1';
+const SCANNED_BACKUP_KEY = 'saloon_scanned_company_ids_backup_v1';
 const LEGACY_PIN_KEY = 'saloon_pinned_company_v1';
 const LAST_OPENED_KEY = 'saloon_last_opened_company_v1';
 
+function parseIdList(raw: string | null): number[] | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return null;
+    return parsed.map(n => Number(n)).filter(n => Number.isFinite(n) && n > 0);
+  } catch {
+    return null;
+  }
+}
+
 function readIds(): number[] {
   try {
-    const raw = localStorage.getItem(SCANNED_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as unknown;
-      if (Array.isArray(parsed)) {
-        return parsed
-          .map(n => Number(n))
-          .filter(n => Number.isFinite(n) && n > 0);
-      }
+    const primary = parseIdList(localStorage.getItem(SCANNED_KEY));
+    if (primary && primary.length) return primary;
+    // localStorage temizlendiyse session yedeğinden geri yükle
+    const backup = parseIdList(sessionStorage.getItem(SCANNED_BACKUP_KEY));
+    if (backup && backup.length) {
+      writeIds(backup);
+      return backup;
     }
   } catch {
     /* ignore */
@@ -35,8 +46,14 @@ function migrateLegacyPin(): number[] {
 }
 
 function writeIds(ids: number[]) {
+  const raw = JSON.stringify(ids);
   try {
-    localStorage.setItem(SCANNED_KEY, JSON.stringify(ids));
+    localStorage.setItem(SCANNED_KEY, raw);
+  } catch {
+    /* ignore */
+  }
+  try {
+    sessionStorage.setItem(SCANNED_BACKUP_KEY, raw);
   } catch {
     /* ignore */
   }

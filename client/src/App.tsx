@@ -7,6 +7,7 @@ import api from './lib/api';
 import { useAppointmentSync } from './hooks/useAppointmentSync';
 import { FullScreenLoader } from './components/ui';
 import { homePathFor } from './lib/routes';
+import { markSaloonAppInstalled, isStandaloneDisplay } from './lib/pinnedCompany';
 import { addScannedCompanyId, extractCompanyIdFromAppUrl } from './lib/scannedCompanies';
 
 /** QR kısa yol: /#/42 → /#/firma/42?ref=qr */
@@ -155,6 +156,13 @@ function App() {
 
         checkAuth();
     }, [setUser, setInitialized, isNative]);
+
+    // Ana ekrandan (standalone) açıldıysa kurulumu kalıcı işaretle — iOS A2HS sonrası
+    useEffect(() => {
+        if (isStandaloneDisplay() || isNative) {
+            markSaloonAppInstalled();
+        }
+    }, [isNative]);
 
     // Native deep link: işletme QR veya yönetim ?code=...
     useEffect(() => {

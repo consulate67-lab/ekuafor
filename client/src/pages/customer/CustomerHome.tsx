@@ -63,17 +63,36 @@ export default function CustomerHome() {
         }
         setLoading(true);
         setError(false);
-        Promise.all(ids.map(id => companiesApi.get(id).catch(() => null)))
-            .then(list => {
+        // Ağ / 5xx hatalarında firmayı listeden SİLME — yalnızca kesin 404/410
+        Promise.allSettled(ids.map(id => companiesApi.get(id)))
+            .then(results => {
                 if (cancelled) return;
-                const found = list.filter((c): c is PublicCompany => !!c);
-                const foundIds = new Set(found.map(c => c.id));
-                ids.filter(id => !foundIds.has(id)).forEach(id => removeScannedCompanyId(id));
-                const byId = new Map(found.map(c => [c.id, c]));
-                setCompanies(ids.map(id => byId.get(id)).filter((c): c is PublicCompany => !!c));
-            })
-            .catch(() => {
-                if (!cancelled) setError(true);
+                const byId = new Map<number, PublicCompany>();
+                const gone: number[] = [];
+                let anyOk = false;
+                let anyTransportError = false;
+                results.forEach((r, i) => {
+                    const id = ids[i];
+                    if (r.status === 'fulfilled') {
+                        anyOk = true;
+                        byId.set(id, r.value);
+                        return;
+                    }
+                    const status = Number((r.reason as { response?: { status?: number } })?.response?.status);
+                    if (status === 404 || status === 410) {
+                        gone.push(id);
+                    } else {
+                        anyTransportError = true;
+                    }
+                });
+                if (gone.length) {
+                    gone.forEach(id => removeScannedCompanyId(id));
+                    setIds(getScannedCompanyIds());
+                }
+                setCompanies(ids.filter(id => !gone.includes(id)).map(id => byId.get(id)).filter((c): c is PublicCompany => !!c));
+                // Hiçbir firma gelmedi ve hepsi ağ hatasıysa boş ekranı “hata” say
+                if (!anyOk && anyTransportError) setError(true);
+                else setError(false);
             })
             .finally(() => {
                 if (!cancelled) setLoading(false);

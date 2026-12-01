@@ -89,12 +89,35 @@ export function isStandaloneDisplay(): boolean {
 }
 
 export function isIosDevice(): boolean {
-  return /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const ua = navigator.userAgent || '';
+  if (/iphone|ipad|ipod/i.test(ua)) return true;
+  // iPadOS 13+ masaüstü Safari UA’sı gösterebilir
+  try {
+    return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  } catch {
+    return false;
+  }
+}
+
+/** Instagram / Facebook / WhatsApp içi tarayıcı — Ana Ekrana Ekle yok */
+export function isInAppBrowser(): boolean {
+  const ua = navigator.userAgent || '';
+  return /FBAN|FBAV|Instagram|Line\/|Twitter|MicroMessenger|WhatsApp|CriOS.+Mobile(?!.*Safari)|; wv\)/i.test(
+    ua,
+  );
+}
+
+export function isSafariBrowser(): boolean {
+  const ua = navigator.userAgent || '';
+  if (isInAppBrowser()) return false;
+  // Safari: Version/…Safari, Chrome/CriOS değil
+  const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|Chrome|Chromium|Android/i.test(ua);
+  return isSafari || (isIosDevice() && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua));
 }
 
 /**
- * Ana ekrana ekleme manifest’i.
- * start_url firma listesine gider; QR ile eklenen firmalar /app’de listelenir.
+ * Manifest’i blob ile değiştirme — Safari A2HS için statik /manifest.json şart.
+ * Yalnızca başlık / tema güncellenir.
  */
 export function applyCompanyManifest(input: {
   companyId: number;
@@ -102,40 +125,26 @@ export function applyCompanyManifest(input: {
   themeColor?: string;
 }) {
   try {
-    const start = './#/app';
-    const manifest = {
-      short_name: 'Saloon',
-      name: 'Saloon',
-      icons: [
-        { src: 'app-icon.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-        { src: 'app-icon.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-      ],
-      start_url: start,
-      scope: './',
-      id: './#/app',
-      display: 'standalone',
-      display_override: ['standalone', 'minimal-ui'],
-      theme_color: input.themeColor || '#0f172a',
-      background_color: '#0f172a',
-      orientation: 'portrait',
-      lang: 'tr',
-      categories: ['lifestyle', 'business'],
-    };
-    const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
     let link = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
     if (!link) {
       link = document.createElement('link');
       link.rel = 'manifest';
+      link.href = './manifest.json';
       document.head.appendChild(link);
+    } else if (link.href.startsWith('blob:')) {
+      // Eski blob manifest’i kaldır — Safari kurulum kimliğini bozuyordu
+      URL.revokeObjectURL(link.href);
+      link.href = './manifest.json';
     }
-    const prev = link.href;
-    link.href = url;
-    if (prev.startsWith('blob:')) URL.revokeObjectURL(prev);
     document.title = 'Saloon';
     const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
     if (appleTitle) appleTitle.setAttribute('content', 'Saloon');
-    void input;
+    if (input.themeColor) {
+      const theme = document.querySelector('meta[name="theme-color"]');
+      if (theme) theme.setAttribute('content', input.themeColor);
+    }
+    void input.companyId;
+    void input.name;
   } catch {
     /* ignore */
   }

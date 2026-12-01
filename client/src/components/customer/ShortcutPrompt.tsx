@@ -6,7 +6,9 @@ import {
   applyCompanyManifest,
   getShortcutPromptState,
   hasSaloonAppInstalled,
+  isInAppBrowser,
   isIosDevice,
+  isSafariBrowser,
   isStandaloneDisplay,
   markSaloonAppInstalled,
   setShortcutPromptState,
@@ -27,7 +29,7 @@ if (typeof window !== 'undefined') {
   });
 }
 
-type Step = 'ask' | 'ios' | 'android-help' | 'confirm-add' | 'added';
+type Step = 'ask' | 'ios' | 'ios-webview' | 'ios-open-home' | 'android-help' | 'confirm-add' | 'added';
 
 type Props = {
   companyId: number;
@@ -52,6 +54,7 @@ export function ShortcutPrompt({ companyId, companyName, themeColor, enabled = t
   const [canNativeInstall, setCanNativeInstall] = useState(!!deferredInstall);
   const [wasNew, setWasNew] = useState(true);
   const [firmCount, setFirmCount] = useState(() => getScannedCompanyIds().length);
+  const [iosHint, setIosHint] = useState('');
 
   useEffect(() => {
     const onBip = (e: Event) => {
@@ -92,7 +95,9 @@ export function ShortcutPrompt({ companyId, companyName, themeColor, enabled = t
     // İlk kurulum: bu firmayı şimdiden listeye al
     addScannedCompanyId(companyId);
     setFirmCount(getScannedCompanyIds().length);
-    setStep(isIosDevice() ? 'ios' : 'ask');
+    if (isIosDevice() && isInAppBrowser()) setStep('ios-webview');
+    else if (isIosDevice()) setStep('ios');
+    else setStep('ask');
     const t = window.setTimeout(() => setOpen(true), 200);
     return () => window.clearTimeout(t);
   }, [companyId, companyName, themeColor, enabled, force]);
@@ -107,6 +112,13 @@ export function ShortcutPrompt({ companyId, companyName, themeColor, enabled = t
 
   const markInstalled = () => {
     addScannedCompanyId(companyId);
+    // iOS: Safari’de hâlâ açıksa kurulum bitmiş sayma — ana ekran ikonundan açılınca işaretlenecek
+    if (isIosDevice() && !isStandaloneDisplay()) {
+      setIosHint('');
+      setShortcutPromptState(companyId, 'dismissed');
+      setStep('ios-open-home');
+      return;
+    }
     markSaloonAppInstalled();
     setShortcutPromptState(companyId, 'accepted');
     setOpen(false);
@@ -144,7 +156,8 @@ export function ShortcutPrompt({ companyId, companyName, themeColor, enabled = t
         setCanNativeInstall(false);
         if (choice.outcome === 'accepted') {
           markSaloonAppInstalled();
-          markInstalled();
+          setShortcutPromptState(companyId, 'accepted');
+          setOpen(false);
           setBusy(false);
           return;
         }
@@ -280,17 +293,73 @@ export function ShortcutPrompt({ companyId, companyName, themeColor, enabled = t
             </>
           )}
 
+          {step === 'ios-open-home' && (
+            <div className="mt-8 space-y-4 rounded-3xl bg-emerald-500/15 p-5 ring-1 ring-emerald-300/35">
+              <p className="text-sm font-black text-emerald-100">Son adım</p>
+              <p className="text-sm font-semibold leading-relaxed text-white/85">
+                Ana ekranda oluşan <strong className="text-white">Saloon</strong> ikonuna dokunun.
+                Uygulama o ikondan açıldığında kurulum tamamlanır; sonraki QR’lar aynı uygulamaya
+                eklenir.
+              </p>
+              <div className="grid grid-cols-1 gap-2 pt-2">
+                <Button
+                  block
+                  size="lg"
+                  onClick={() => setOpen(false)}
+                  className="!rounded-2xl !bg-white !text-slate-950 !font-black"
+                >
+                  Anladım
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {step === 'ios-webview' && (
+            <div className="mt-8 space-y-4 rounded-3xl bg-amber-500/20 p-5 ring-1 ring-amber-300/40">
+              <p className="text-sm font-black text-amber-100">Önce Safari’de açın</p>
+              <p className="text-sm font-semibold leading-relaxed text-white/85">
+                Instagram, WhatsApp veya başka bir uygulama içindeki tarayıcıda{' '}
+                <strong className="text-white">Ana Ekrana Ekle</strong> çıkmaz. Sağ alttaki{' '}
+                <strong className="text-white">···</strong> / menüden{' '}
+                <strong className="text-white">Safari’de Aç</strong> seçin; sonra bu ekran yeniden
+                gelir.
+              </p>
+              <div className="grid grid-cols-1 gap-2 pt-2">
+                <Button
+                  block
+                  size="lg"
+                  onClick={() => {
+                    setIosHint('');
+                    setStep('ios');
+                  }}
+                  className="!rounded-2xl !bg-white !text-slate-950 !font-black"
+                >
+                  Safari’deyim — devam
+                </Button>
+                <button
+                  type="button"
+                  onClick={continueToSite}
+                  className="w-full py-3 text-sm font-bold text-white/55"
+                >
+                  Şimdilik devam et
+                </button>
+              </div>
+            </div>
+          )}
+
           {step === 'ios' && (
             <div className="mt-8 space-y-4 rounded-3xl bg-white/10 p-5 ring-1 ring-white/15">
-              <p className="text-sm font-black text-white">iPhone — 3 adım</p>
+              <p className="text-sm font-black text-white">
+                {isSafariBrowser() ? 'Safari — Ana Ekrana Ekle' : 'iPhone — Ana Ekrana Ekle'}
+              </p>
               <ol className="space-y-3 text-sm font-semibold text-white/80">
                 <li className="flex gap-3">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-slate-900">
                     1
                   </span>
                   <span>
-                    Alttaki <strong className="text-white">Paylaş</strong> (kare + ok) düğmesine
-                    dokunun
+                    Safari alt çubuğundaki <strong className="text-white">Paylaş</strong> (□↑)
+                    düğmesine dokunun
                   </span>
                 </li>
                 <li className="flex gap-3">
@@ -298,7 +367,7 @@ export function ShortcutPrompt({ companyId, companyName, themeColor, enabled = t
                     2
                   </span>
                   <span>
-                    <strong className="text-white">Ana Ekrana Ekle</strong> seçin
+                    Listeyi kaydırıp <strong className="text-white">Ana Ekrana Ekle</strong> seçin
                   </span>
                 </li>
                 <li className="flex gap-3">
@@ -306,13 +375,18 @@ export function ShortcutPrompt({ companyId, companyName, themeColor, enabled = t
                     3
                   </span>
                   <span>
-                    <strong className="text-white">Ekle</strong> — sonraki QR’lar aynı uygulamaya
-                    eklenir; açılışta firma seçersiniz
+                    Sağ üstten <strong className="text-white">Ekle</strong> — ana ekranda Saloon
+                    ikonu oluşur
                   </span>
                 </li>
               </ol>
+              {iosHint && (
+                <p className="rounded-2xl bg-rose-500/20 px-3 py-2 text-xs font-bold text-rose-100 ring-1 ring-rose-400/30">
+                  {iosHint}
+                </p>
+              )}
               <p className="text-xs font-semibold text-amber-200/90">
-                Not: Safari dışında bu seçenek çıkmayabilir. “Safari’de Aç” deyin.
+                Apple tarayıcıda otomatik yükleme penceresi açmaz; bu adımlar Safari’de elle yapılır.
               </p>
               <div className="grid grid-cols-1 gap-2 pt-2">
                 <Button

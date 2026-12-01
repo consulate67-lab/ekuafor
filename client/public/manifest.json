@@ -4,6 +4,12 @@
   "icons": [
     {
       "src": "app-icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "app-icon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
@@ -17,12 +23,12 @@
   ],
   "start_url": "./#/app",
   "scope": "./",
-  "id": "./#/app",
+  "id": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "theme_color": "#0f172a",
   "background_color": "#0f172a",
-  "orientation": "portrait",
+  "orientation": "any",
   "description": "QR ile eklediğiniz işletmelerden online randevu",
   "lang": "tr",
   "categories": ["lifestyle", "business"]
